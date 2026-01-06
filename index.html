@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing URL Detector</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+            color: #2c3e50;
+        }
+
+        .input-group {
+            margin-bottom: 1.5rem;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+            box-sizing: border-box; /* Ensures padding doesn't affect width */
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--primary);
+            outline: none;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            transition: background-color 0.3s;
+        }
+
+        button:hover {
+            background-color: #357abd;
+        }
+
+        #result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none; /* Hidden by default */
+            text-align: left;
+        }
+
+        .status-title {
+            font-weight: bold;
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .risk-item {
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+        }
+
+        .risk-item::before {
+            content: "⚠️";
+            margin-right: 8px;
+        }
+
+        /* Result States */
+        .safe {
+            background-color: #e8f8f5;
+            border: 1px solid var(--success);
+            color: #27ae60;
+        }
+
+        .suspicious {
+            background-color: #fdedec;
+            border: 1px solid var(--danger);
+            color: #c0392b;
+        }
+        
+        .caution {
+            background-color: #fef9e7;
+            border: 1px solid var(--warning);
+            color: #d35400;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🔍 Phishing Link Scanner</h1>
+        <p style="font-size: 0.9rem; color: #666; margin-bottom: 20px;">
+            Paste a URL below to check for common phishing characteristics.
+        </p>
+        
+        <div class="input-group">
+            <input type="text" id="urlInput" placeholder="https://example.com/login...">
+            <button onclick="analyzeLink()">Analyze Link</button>
+        </div>
+
+        <div id="result">
+            <!-- Results will be injected here via JS -->
+        </div>
+    </div>
+
+    <script>
+        function analyzeLink() {
+            const input = document.getElementById('urlInput').value.trim();
+            const resultDiv = document.getElementById('result');
+            
+            // Clear previous results
+            resultDiv.style.display = 'none';
+            resultDiv.className = '';
+            resultDiv.innerHTML = '';
+
+            if (!input) {
+                alert("Please enter a URL first.");
+                return;
+            }
+
+            let riskScore = 0;
+            let reasons = [];
+
+            // --- Heuristic Checks ---
+
+            // 1. Check for IP Address usage (e.g., http://192.168.1.1)
+            const ipPattern = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/;
+            if (ipPattern.test(input)) {
+                riskScore += 50;
+                reasons.push("URL uses an IP address instead of a domain name.");
+            }
+
+            // 2. Check for Length (Phishing URLs are often very long to hide the domain)
+            if (input.length > 75) {
+                riskScore += 20;
+                reasons.push("URL is suspiciously long (>75 characters).");
+            }
+
+            // 3. Check for '@' symbol (Used to trick browsers into ignoring the first part)
+            if (input.includes('@')) {
+                riskScore += 40;
+                reasons.push("Contains '@' symbol (often used to obscure destination).");
+            }
+
+            // 4. Check for double slash in path (redirect tricks)
+            // We ignore the first // after http:
+            const pathOnly = input.split('://')[1];
+            if (pathOnly && pathOnly.includes('//')) {
+                riskScore += 30;
+                reasons.push("Contains double slashes '//' in the path (possible open redirect).");
+            }
+
+            // 5. Check for HTTP (Not secure)
+            if (input.toLowerCase().startsWith('http://')) {
+                riskScore += 15;
+                reasons.push("Connection is not secure (HTTP instead of HTTPS).");
+            }
+
+            // 6. Suspicious Keywords
+            const suspiciousWords = ['login', 'verify', 'update', 'account', 'secure', 'banking', 'confirm'];
+            let foundKeywords = [];
+            suspiciousWords.forEach(word => {
+                if (input.toLowerCase().includes(word)) {
+                    foundKeywords.push(word);
+                }
+            });
+
+            if (foundKeywords.length > 0) {
+                // Keywords alone aren't bad, but combined with other risks, they are dangerous.
+                riskScore += 10;
+                reasons.push(`Contains sensitive keywords: ${foundKeywords.join(', ')}.`);
+            }
+
+            // --- Display Results ---
+
+            resultDiv.style.display = 'block';
+
+            let title = '';
+            let message = '';
+
+            if (riskScore === 0) {
+                resultDiv.classList.add('safe');
+                title = "Likely Safe";
+                message = "We didn't find any obvious heuristic flags. However, always check the domain manually.";
+            } else if (riskScore < 40) {
+                resultDiv.classList.add('caution');
+                title = "Use Caution";
+                message = "This link has some unusual characteristics.";
+            } else {
+                resultDiv.classList.add('suspicious');
+                title = "High Risk Detected";
+                message = "This link exhibits multiple signs of a phishing attempt.";
+            }
+
+            let html = `<span class="status-title">${title} (Risk Score: ${riskScore})</span>`;
+            html += `<p>${message}</p>`;
+
+            if (reasons.length > 0) {
+                html += `<hr style="border: 0; border-top: 1px solid rgba(0,0,0,0.1); margin: 10px 0;">`;
+                reasons.forEach(r => {
+                    html += `<div class="risk-item">${r}</div>`;
+                });
+            }
+
+            resultDiv.innerHTML = html;
+        }
+    </script>
+
+</body>
+</html>
